@@ -33,13 +33,20 @@ def gerar_insight_hf(prompt, token):
 
 # --- Lógica principal ---
 if uploaded_file:
-    df = pd.read_excel(uploaded_file)
+    try:
+        df = pd.read_excel(uploaded_file)
+    except Exception as e:
+        st.error(f"Não foi possível ler a planilha enviada: {e}")
+        st.stop()
+
     st.success("Arquivo carregado com sucesso!")
 
     st.subheader("📋 Prévia dos Dados")
     df_display = df.copy()
     if 'Data_Admissao' in df_display.columns:
-        df_display['Data_Admissao'] = df_display['Data_Admissao'].dt.strftime('%Y-%m-%d')
+        df_display['Data_Admissao'] = pd.to_datetime(
+            df_display['Data_Admissao'], errors='coerce'
+        ).dt.strftime('%Y-%m-%d')
     st.dataframe(df_display.head())
 
     st.subheader("📈 Estatísticas Descritivas")
@@ -71,9 +78,16 @@ if uploaded_file:
         media_salario = df['Salario'].mean().round(2)
         insights.append(f"A média salarial geral é de: ${media_salario}")
     if 'Departamento' in df.columns and 'Salario' in df.columns:
-        salario_medio_por_dept = df.groupby('Departamento')['Salario'].mean().sort_values(ascending=False).round(2)
-        insights.append(f"O departamento com maior média salarial é: {salario_medio_por_dept.index[0]} (${salario_medio_por_dept.iloc[0]})")
-        insights.append(f"O departamento com menor média salarial é: {salario_medio_por_dept.index[-1]} (${salario_medio_por_dept.iloc[-1]})")
+        salario_medio_por_dept = (
+            df.groupby('Departamento')['Salario']
+            .mean()
+            .dropna()
+            .sort_values(ascending=False)
+            .round(2)
+        )
+        if not salario_medio_por_dept.empty:
+            insights.append(f"O departamento com maior média salarial é: {salario_medio_por_dept.index[0]} (${salario_medio_por_dept.iloc[0]})")
+            insights.append(f"O departamento com menor média salarial é: {salario_medio_por_dept.index[-1]} (${salario_medio_por_dept.iloc[-1]})")
     for i in insights:
         st.markdown(f"- {i}")
 
@@ -108,7 +122,7 @@ if uploaded_file:
             fig_idade, ax = plt.subplots()
             sns.histplot(df['Idade'], kde=True, ax=ax, color='skyblue')
             ax.set_title("Distribuição de Idades")
-            plt.savefig(buf)
+            plt.savefig(buf, format='png')
             plt.close(fig_idade)
             buf.seek(0)
             slide = prs.slides.add_slide(prs.slide_layouts[5])
@@ -122,7 +136,7 @@ if uploaded_file:
             sns.boxplot(x='Departamento', y='Salario', data=df, ax=ax, palette='viridis')
             ax.set_title("Salário por Departamento")
             plt.xticks(rotation=45)
-            plt.savefig(buf, bbox_inches='tight')
+            plt.savefig(buf, format='png', bbox_inches='tight')
             plt.close(fig_salario)
             buf.seek(0)
             slide = prs.slides.add_slide(prs.slide_layouts[5])
